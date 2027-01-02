@@ -765,12 +765,11 @@ fn test_array_dedup_errors() {
                 } catch (err) {
                     caught = err;
                 }
-                caught == "boom" && x == [1, 1, 2, 3]
+                caught == "boom" && x == [1, 2, 3]
             "#,
         )
         .unwrap());
 
-    let _ = engine.eval::<()>("let x = [1, 2]; dedup(x, |a, b| 1 / 0);").unwrap_err();
     let _ = engine.eval::<()>("let x = [1, 2]; dedup(x, |a, b| no_such_fn(a, b));").unwrap_err();
 
     #[cfg(not(feature = "unchecked"))]

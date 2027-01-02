@@ -1319,53 +1319,34 @@ pub mod array_functions {
         array: &mut Array,
         comparer: FnPtr,
     ) -> RhaiResultOf<()> {
-        if array.len() <= 1 {
-            return Ok(());
-        }
-
         let name: &str = &comparer.name;
-        let mut last = 0;
-        let mut remove = Vec::new();
+        let mut error = None;
 
-        for i in 1..array.len() {
-            let is_dup =
-                match comparer.call_raw(&ctx, None, [array[last].clone(), array[i].clone()]) {
-                    Ok(v) => v.as_bool().unwrap_or(false),
-                    Err(err) => match *err {
-                        ERR::ErrorFunctionNotFound(ref fn_sig, ..)
-                            if fn_sig.strip_prefix(name).map_or(false, |s| {
-                                s.is_empty() || s.starts_with(" (") || s.starts_with('(')
-                            }) =>
-                        {
-                            false
-                        }
-                        _ => return Err(err),
-                    },
-                };
-
-            if is_dup {
-                remove.push(i);
-            } else {
-                last = i;
+        // `Vec::dedup_by` passes elements in opposite order: `(next, prev)`.
+        array.dedup_by(|next, prev| {
+            if error.is_some() {
+                return false;
             }
-        }
 
-        if !remove.is_empty() {
-            let mut drop_iter = remove.into_iter().peekable();
-            let mut idx = 0;
-            array.retain(|_| {
-                let keep = if drop_iter.peek() == Some(&idx) {
-                    drop_iter.next();
-                    false
-                } else {
-                    true
-                };
-                idx += 1;
-                keep
-            });
-        }
+            match comparer.call_raw(&ctx, None, [prev.clone(), next.clone()]) {
+                Ok(v) => v.as_bool().unwrap_or(false),
+                Err(err) => match *err {
+                    ERR::ErrorFunctionNotFound(ref fn_sig, ..)
+                        if fn_sig.strip_prefix(name).map_or(false, |s| {
+                            s.is_empty() || s.starts_with(" (") || s.starts_with('(')
+                        }) =>
+                    {
+                        false
+                    }
+                    _ => {
+                        error = Some(err);
+                        false
+                    }
+                },
+            }
+        });
 
-        Ok(())
+        error.map_or(Ok(()), Err)
     }
     /// Reduce an array by iterating through all elements while applying the `reducer` function.
     ///
